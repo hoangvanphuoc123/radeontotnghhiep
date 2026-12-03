@@ -88,6 +88,10 @@
                         <span>Lịch sử Nộp bài</span>
                         <span id="badge-submissions" class="bg-sky-500 text-white text-xs px-1.5 py-0.5 rounded-full font-bold">0</span>
                     </button>
+                    <button onclick="openGeminiApiModal()" id="btn-nav-api-key" class="ml-1 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap bg-amber-400 hover:bg-amber-300 text-slate-900 shadow">
+                        <i class="fa-solid fa-key"></i>
+                        <span id="nav-api-status-label">Nạp API Key</span>
+                    </button>
                 </nav>
             </div>
         </div>
@@ -153,6 +157,58 @@
                             <option value="CS">Chỉ định hướng Khoa học máy tính (CS)</option>
                             <option value="ICT">Chỉ định hướng Tin học ứng dụng (ICT)</option>
                         </select>
+                    </div>
+                </div>
+
+                <!-- Khung Sinh đề bằng Gemini AI & Nạp API Key -->
+                <div class="mt-5 pt-4 border-t border-slate-200 bg-gradient-to-r from-sky-50 via-indigo-50/60 to-purple-50/50 rounded-xl p-4 border border-indigo-100">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-xs font-bold">
+                                <i class="fa-solid fa-sparkles"></i>
+                            </span>
+                            <div>
+                                <div class="text-sm font-bold text-indigo-950">Sinh đề thi tự động bằng Gemini AI (Chuẩn cấu trúc 2025)</div>
+                                <div class="text-xs text-slate-500">Tạo 24 câu Phần I + câu Đúng/Sai Phần II theo chủ đề, mức độ & định hướng CS/ICT</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="gemini-key-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Chưa nạp API Key</span>
+                            <button onclick="openGeminiApiModal()" class="bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                                <i class="fa-solid fa-key"></i>
+                                <span>Nạp / Đổi API Key</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Model Gemini</label>
+                            <select id="ai-gemini-model" onchange="saveGeminiConfigFromBar()" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white outline-none">
+                                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Nhanh, mặc định)</option>
+                                <option value="gemini-3.5-flash">gemini-3.5-flash (Cân bằng chất lượng)</option>
+                                <option value="gemini-3.5-pro">gemini-3.5-pro (Suy luận sâu)</option>
+                                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Chủ đề / Yêu cầu trọng tâm cho AI</label>
+                            <input type="text" id="ai-custom-topic" placeholder="VD: AI, Mạng, HTML/CSS, SQL, Python..." class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white outline-none">
+                        </div>
+                        <div class="flex items-end">
+                            <button id="btn-generate-gemini" onclick="generateExamByGemini()" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold px-4 py-2 rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                <span>Sinh đề bằng Gemini AI</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 mt-2.5 text-xs text-slate-600">
+                        <label class="inline-flex items-center gap-2 cursor-pointer font-medium">
+                            <input type="checkbox" id="ai-save-to-bank" checked class="rounded text-indigo-600">
+                            <span>Tự động lưu câu hỏi AI vừa sinh vào Ngân hàng câu hỏi</span>
+                        </label>
+                        <span id="ai-gen-status" class="font-semibold text-indigo-700"></span>
                     </div>
                 </div>
             </div>
@@ -765,7 +821,333 @@
             questionBank.part2_ict.forEach(q => { if (!q.level) q.level = 'VD'; });
         }
 
+
+        // =====================================================================
+        // TÍNH NĂNG NẠP API KEY & SINH ĐỀ TỰ ĐỘNG BẰNG GEMINI AI
+        // =====================================================================
+        function getSavedGeminiKey() {
+            return localStorage.getItem('thpt2025_gemini_api_key') || '';
+        }
+
+        function getSavedGeminiModel() {
+            return localStorage.getItem('thpt2025_gemini_model') || 'gemini-3.5-flash-lite';
+        }
+
+        function refreshGeminiApiBadge() {
+            const key = getSavedGeminiKey().trim();
+            const model = getSavedGeminiModel();
+            const modelSel = document.getElementById('ai-gemini-model');
+            if (modelSel) modelSel.value = model;
+
+            const badge = document.getElementById('gemini-key-badge');
+            const navLbl = document.getElementById('nav-api-status-label');
+
+            if (key) {
+                const masked = key.length > 8 ? `${key.slice(0, 5)}...${key.slice(-4)}` : 'Đã nạp';
+                if (badge) {
+                    badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800';
+                    badge.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i>API Key: ${masked}`;
+                }
+                if (navLbl) navLbl.textContent = 'API Key: OK';
+            } else {
+                if (badge) {
+                    badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800';
+                    badge.textContent = 'Chưa nạp API Key';
+                }
+                if (navLbl) navLbl.textContent = 'Nạp API Key';
+            }
+        }
+
+        function saveGeminiConfigFromBar() {
+            const modelSel = document.getElementById('ai-gemini-model');
+            if (modelSel) {
+                localStorage.setItem('thpt2025_gemini_model', modelSel.value);
+            }
+        }
+
+        function openGeminiApiModal() {
+            const currentKey = getSavedGeminiKey();
+            const currentModel = getSavedGeminiModel();
+
+            const body = `
+                <div class="space-y-4">
+                    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 text-xs text-indigo-900 space-y-1">
+                        <div class="font-bold text-sm"><i class="fa-solid fa-shield-halved mr-1"></i> Nạp Gemini API Key để sinh đề thi tự động</div>
+                        <p>API Key được lưu cục bộ an toàn trên trình duyệt của bạn (<code>localStorage</code>), không gửi lên bất kỳ máy chủ trung gian nào khác.</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Gemini API Key <span class="text-rose-500">*</span></label>
+                        <div class="flex gap-2">
+                            <input type="password" id="modal-gemini-key-input" value="${escapeAttr(currentKey)}" placeholder="Dán API Key của bạn (VD: AIzaSy...)" class="flex-1 px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <button type="button" onclick="toggleModalApiKeyVisibility()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700" title="Hiện / Ẩn key">
+                                <i class="fa-solid fa-eye" id="modal-eye-icon"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Chọn Model Gemini</label>
+                        <select id="modal-gemini-model-select" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm bg-white outline-none">
+                            <option value="gemini-3.5-flash-lite" ${currentModel === 'gemini-3.5-flash-lite' ? 'selected' : ''}>gemini-3.5-flash-lite (Nhanh, tiết kiệm hạn ngạch)</option>
+                            <option value="gemini-3.5-flash" ${currentModel === 'gemini-3.5-flash' ? 'selected' : ''}>gemini-3.5-flash (Cân bằng tốc độ & chất lượng)</option>
+                            <option value="gemini-3.5-pro" ${currentModel === 'gemini-3.5-pro' ? 'selected' : ''}>gemini-3.5-pro (Suy luận & biên soạn sâu)</option>
+                            <option value="gemini-2.5-flash" ${currentModel === 'gemini-2.5-flash' ? 'selected' : ''}>gemini-2.5-flash</option>
+                        </select>
+                    </div>
+
+                    <div class="pt-1 flex items-center justify-between text-xs text-slate-500">
+                        <span>Lấy API Key miễn phí tại <strong>aistudio.google.com</strong></span>
+                        ${currentKey ? `<button type="button" onclick="clearSavedGeminiKey()" class="text-rose-600 hover:underline font-semibold">Xóa API Key đã lưu</button>` : ''}
+                    </div>
+                </div>
+            `;
+
+            const footer = `
+                <button onclick="closeModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 rounded-xl text-sm font-semibold">Hủy</button>
+                <button onclick="saveGeminiApiKeyFromModal()" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Lưu API Key</span>
+                </button>
+            `;
+
+            openModal('Cấu hình Gemini API Key', body, footer);
+        }
+
+        function toggleModalApiKeyVisibility() {
+            const inp = document.getElementById('modal-gemini-key-input');
+            const ico = document.getElementById('modal-eye-icon');
+            if (!inp) return;
+            if (inp.type === 'password') {
+                inp.type = 'text';
+                if (ico) ico.className = 'fa-solid fa-eye-slash';
+            } else {
+                inp.type = 'password';
+                if (ico) ico.className = 'fa-solid fa-eye';
+            }
+        }
+
+        function saveGeminiApiKeyFromModal() {
+            const keyVal = document.getElementById('modal-gemini-key-input').value.trim();
+            const modelVal = document.getElementById('modal-gemini-model-select').value;
+            if (!keyVal) {
+                showToast('Vui lòng nhập Gemini API Key hợp lệ!', 'error');
+                return;
+            }
+            localStorage.setItem('thpt2025_gemini_api_key', keyVal);
+            localStorage.setItem('thpt2025_gemini_model', modelVal);
+            refreshGeminiApiBadge();
+            closeModal();
+            showToast('Đã nạp và lưu Gemini API Key thành công!', 'success');
+        }
+
+        function clearSavedGeminiKey() {
+            localStorage.removeItem('thpt2025_gemini_api_key');
+            refreshGeminiApiBadge();
+            closeModal();
+            showToast('Đã xóa Gemini API Key khỏi trình duyệt.', 'info');
+        }
+
+        async function generateExamByGemini() {
+            const apiKey = getSavedGeminiKey().trim();
+            if (!apiKey) {
+                showToast('Bạn chưa nạp Gemini API Key! Vui lòng nạp API Key trước.', 'warning');
+                openGeminiApiModal();
+                return;
+            }
+
+            const model = (document.getElementById('ai-gemini-model')?.value || getSavedGeminiModel()).trim();
+            localStorage.setItem('thpt2025_gemini_model', model);
+
+            const customTopic = (document.getElementById('ai-custom-topic')?.value || '').trim();
+            const saveToBank = Boolean(document.getElementById('ai-save-to-bank')?.checked);
+
+            const btn = document.getElementById('btn-generate-gemini');
+            const statusEl = document.getElementById('ai-gen-status');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Đang sinh đề...</span>`;
+            }
+            if (statusEl) {
+                statusEl.textContent = `Đang gọi ${model} biên soạn đề chuẩn cấu trúc 2025...`;
+            }
+
+            const prompt = `Bạn là chuyên gia khảo thí môn Tin học THPT Việt Nam. Hãy biên soạn một bộ câu hỏi đề thi thử Tốt nghiệp THPT môn Tin học theo cấu trúc đề minh họa năm 2025 (QĐ 764/QĐ-BGDĐT, chương trình GDPT 2018 lớp 12).
+${customTopic ? `Chủ đề/yêu cầu trọng tâm bổ sung: ${customTopic}.` : ''}
+
+YÊU CẦU ĐỊNH DẠNG JSON NGHIÊM NGẶT (chỉ trả về JSON thuần, không bọc markdown):
+{
+  "part1": [
+    {
+      "level": "NB",
+      "topic": "Tên chủ đề Tin học 12",
+      "question": "Nội dung câu hỏi trắc nghiệm 4 phương án...",
+      "options": ["Đáp án 1", "Đáp án 2", "Đáp án 3", "Đáp án 4"],
+      "answer": 0,
+      "explanation": "Giải thích ngắn gọn đáp án đúng."
+    }
+  ],
+  "part2_common": [
+    {
+      "level": "VD",
+      "topic": "Chủ đề phần chung",
+      "stem": "Ngữ liệu hoặc tình huống hoặc đoạn mã...",
+      "statements": [
+        { "text": "Mệnh đề a...", "answer": true, "explanation": "Giải thích ý a." },
+        { "text": "Mệnh đề b...", "answer": false, "explanation": "Giải thích ý b." },
+        { "text": "Mệnh đề c...", "answer": true, "explanation": "Giải thích ý c." },
+        { "text": "Mệnh đề d...", "answer": false, "explanation": "Giải thích ý d." }
+      ]
+    }
+  ],
+  "part2_cs": [
+    {
+      "level": "VD",
+      "topic": "Khoa học máy tính (CS) - Thuật toán & Python",
+      "stem": "Ngữ liệu/thuật toán/chương trình Python định hướng CS...",
+      "statements": [
+        { "text": "Mệnh đề a...", "answer": true, "explanation": "Giải thích ý a." },
+        { "text": "Mệnh đề b...", "answer": false, "explanation": "Giải thích ý b." },
+        { "text": "Mệnh đề c...", "answer": true, "explanation": "Giải thích ý c." },
+        { "text": "Mệnh đề d...", "answer": false, "explanation": "Giải thích ý d." }
+      ]
+    }
+  ],
+  "part2_ict": [
+    {
+      "level": "VD",
+      "topic": "Tin học ứng dụng (ICT) - Cơ sở dữ liệu quan hệ & SQL",
+      "stem": "Ngữ liệu/bảng CSDL/SQL/ứng dụng định hướng ICT...",
+      "statements": [
+        { "text": "Mệnh đề a...", "answer": true, "explanation": "Giải thích ý a." },
+        { "text": "Mệnh đề b...", "answer": false, "explanation": "Giải thích ý b." },
+        { "text": "Mệnh đề c...", "answer": true, "explanation": "Giải thích ý c." },
+        { "text": "Mệnh đề d...", "answer": false, "explanation": "Giải thích ý d." }
+      ]
+    }
+  ]
+}
+
+Quy định số lượng:
+- "part1": đúng 24 câu hỏi (mỗi câu 4 lựa chọn, "answer" là số nguyên từ 0 đến 3, "level" là "NB", "TH" hoặc "VD"). Không thêm tiền tố "A. ", "B. " vào đầu chuỗi trong "options".
+- "part2_common": đúng 2 câu Đúng/Sai chung (mỗi câu 4 mệnh đề).
+- "part2_cs": đúng 2 câu Đúng/Sai định hướng CS (mỗi câu 4 mệnh đề).
+- "part2_ict": đúng 2 câu Đúng/Sai định hướng ICT (mỗi câu 4 mệnh đề).`;
+
+            try {
+                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const resp = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            temperature: 0.7,
+                            responseMimeType: 'application/json'
+                        }
+                    })
+                });
+
+                const data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error(data.error?.message || `Lỗi HTTP ${resp.status}`);
+                }
+
+                let rawJson = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                rawJson = rawJson.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+                const parsed = JSON.parse(rawJson);
+
+                if (!Array.isArray(parsed.part1) || parsed.part1.length === 0) {
+                    throw new Error('Dữ liệu Gemini trả về thiếu danh sách câu hỏi part1.');
+                }
+
+                const stamp = Date.now();
+                const validLevels = ['NB', 'TH', 'VD'];
+
+                const cleanP1 = parsed.part1.slice(0, 24).map((q, idx) => ({
+                    id: `ai_p1_${stamp}_${idx}`,
+                    level: validLevels.includes(q.level) ? q.level : 'TH',
+                    topic: String(q.topic || customTopic || 'Tin học 12'),
+                    question: String(q.question || ''),
+                    options: Array.isArray(q.options) && q.options.length === 4 ? q.options.map(String) : ['Phương án A', 'Phương án B', 'Phương án C', 'Phương án D'],
+                    answer: (typeof q.answer === 'number' && q.answer >= 0 && q.answer <= 3) ? q.answer : 0,
+                    explanation: String(q.explanation || 'Theo chương trình Tin học 12 GDPT 2018.')
+                }));
+
+                const mapP2List = (arr, prefix, defaultTopic) => (Array.isArray(arr) ? arr : []).map((q, idx) => ({
+                    id: `${prefix}_${stamp}_${idx}`,
+                    level: validLevels.includes(q.level) ? q.level : 'VD',
+                    topic: String(q.topic || defaultTopic),
+                    stem: String(q.stem || ''),
+                    statements: Array.isArray(q.statements) && q.statements.length === 4
+                        ? q.statements.map(s => ({
+                            text: String(s.text || ''),
+                            answer: Boolean(s.answer),
+                            explanation: String(s.explanation || '')
+                        }))
+                        : [
+                            { text: 'Mệnh đề a', answer: true, explanation: '' },
+                            { text: 'Mệnh đề b', answer: false, explanation: '' },
+                            { text: 'Mệnh đề c', answer: true, explanation: '' },
+                            { text: 'Mệnh đề d', answer: false, explanation: '' }
+                        ]
+                }));
+
+                const cleanCommon = mapP2List(parsed.part2_common, 'ai_p2c', 'Nội dung chung Tin học 12');
+                const cleanCS = mapP2List(parsed.part2_cs, 'ai_p2cs', 'Khoa học máy tính (CS)');
+                const cleanICT = mapP2List(parsed.part2_ict, 'ai_p2ict', 'Tin học ứng dụng (ICT)');
+
+                currentExam = {
+                    part1: cleanP1,
+                    part2Common: cleanCommon.length ? cleanCommon : currentExam.part2Common,
+                    part2CS: cleanCS.length ? cleanCS : currentExam.part2CS,
+                    part2ICT: cleanICT.length ? cleanICT : currentExam.part2ICT
+                };
+
+                const randomCode = '0' + Math.floor(100 + Math.random() * 899);
+                document.getElementById('meta-code').value = randomCode;
+
+                if (saveToBank) {
+                    questionBank.part1.unshift(...cleanP1);
+                    questionBank.part2_common.unshift(...cleanCommon);
+                    questionBank.part2_cs.unshift(...cleanCS);
+                    questionBank.part2_ict.unshift(...cleanICT);
+                    saveQuestionBank();
+                    renderMatrixBuilder();
+                    renderQuestionBankList();
+                }
+
+                renderExamPreview();
+                if (statusEl) {
+                    statusEl.className = 'font-semibold text-emerald-700';
+                    statusEl.textContent = `✓ Đã sinh thành công ${cleanP1.length} câu P.I + ${cleanCommon.length + cleanCS.length + cleanICT.length} câu P.II bằng ${model}!`;
+                }
+                showToast(`Đã tạo đề thi mới bằng Gemini AI (Mã đề ${randomCode})!`, 'success');
+            } catch (err) {
+                console.error('Gemini generation error:', err);
+                if (statusEl) {
+                    statusEl.className = 'font-semibold text-rose-600';
+                    statusEl.textContent = `✕ Lỗi: ${err.message}`;
+                }
+                openModal(
+                    'Lỗi khi gọi Gemini API',
+                    `<div class="space-y-2 text-sm">
+                        <p class="text-rose-700 font-semibold">${escapeHTML(err.message)}</p>
+                        <p class="text-slate-600">Vui lòng kiểm tra lại Gemini API Key, model đã chọn hoặc kết nối mạng.</p>
+                    </div>`,
+                    `<button onclick="closeModal()" class="px-4 py-2 bg-slate-200 rounded-xl text-sm font-semibold">Đóng</button>
+                     <button onclick="closeModal(); openGeminiApiModal();" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold">Nạp lại API Key</button>`
+                );
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i><span>Sinh đề bằng Gemini AI</span>`;
+                }
+            }
+        }
+
         window.onload = function () {
+            refreshGeminiApiBadge();
             normalizeQuestionBankLevels();
             saveQuestionBank();
             generateRandomExam(false);
